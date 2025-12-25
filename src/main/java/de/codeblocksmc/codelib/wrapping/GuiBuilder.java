@@ -4,11 +4,17 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.Plugin;
 
+import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * Utility class for creating GUIs.
@@ -17,9 +23,10 @@ import java.util.Map;
  * @version 1.1
  */
 @SuppressWarnings("unused")
-public class GuiBuilder {
+public class GuiBuilder implements Listener {
 
     private final Inventory inv;
+    private HashMap<Integer, Consumer<ItemStack>> actions = new HashMap<>();
 
     /**
      * Creates a chest GUI with the specified title and rows.
@@ -28,11 +35,29 @@ public class GuiBuilder {
      * @param rows Number of rows (1-6, each row contains 9 slots).
      * @throws IllegalArgumentException If rows are less than 1 or greater than 6.
      */
+    @Deprecated
     public GuiBuilder(String title, int rows) {
         if (rows < 1 || rows > 6) {
             throw new IllegalArgumentException("Rows must be between 1 and 6.");
         }
         this.inv = Bukkit.createInventory(null, rows * 9, Component.text(title));
+    }
+
+    /**
+     * Creates a chest GUI with the specified title and rows.
+     *
+     * @param title Title of the inventory as a string.
+     * @param rows Number of rows (1-6, each row contains 9 slots).
+     * @param owner The Plugin that uses this GuiBuilder.
+     * @throws IllegalArgumentException If rows are less than 1 or greater than 6.
+     */
+    @Deprecated
+    public GuiBuilder(String title, int rows, Plugin owner) {
+        if (rows < 1 || rows > 6) {
+            throw new IllegalArgumentException("Rows must be between 1 and 6.");
+        }
+        this.inv = Bukkit.createInventory(null, rows * 9, Component.text(title));
+        owner.getServer().getPluginManager().registerEvents(this, owner);
     }
 
     /**
@@ -159,26 +184,32 @@ public class GuiBuilder {
     }
 
     /**
-     * Sets an item in the specified slot.
+     * Sets an item in the specified slot using an {@link ItemBuilder}.
+     *
+     * Use the GuiBuilder#slot(int, Itembuilder, Consumer<ItemStack>) now for easier use of the API.
      *
      * @param slot Slot index (0-based).
-     * @param stack The {@link ItemStack} to set.
+     * @param item The {@link ItemBuilder} instance.
      * @throws IllegalArgumentException If the slot is out of bounds.
      */
-    public GuiBuilder slot(int slot, ItemStack stack) {
+    @Deprecated
+    public GuiBuilder slot(int slot, ItemBuilder item) {
         validateSlot(slot);
-        inv.setItem(slot, stack);
+        inv.setItem(slot, item.build());
         return this;
     }
 
     /**
      * Sets an item in the specified slot using an {@link ItemBuilder}.
      *
+     *
      * @param slot Slot index (0-based).
      * @param item The {@link ItemBuilder} instance.
+     * @param action The Action to be executed on click. Takes a Consumer (Lambada Function) with an ItemStack (the clicked item).
      * @throws IllegalArgumentException If the slot is out of bounds.
      */
-    public GuiBuilder slot(int slot, ItemBuilder item) {
+
+    public GuiBuilder slot(int slot, ItemBuilder item, Consumer<ItemStack> action) {
         validateSlot(slot);
         inv.setItem(slot, item.build());
         return this;
@@ -243,5 +274,18 @@ public class GuiBuilder {
         if (slot < 0 || slot >= inv.getSize()) {
             throw new IllegalArgumentException("Slot " + slot + " is out of bounds (0-" + (inv.getSize() - 1) + ").");
         }
+    }
+
+    /**
+     * The Event is fired when a player clicks an item in a gui.
+     * We use it to execute the action paired with the clicked slot.
+     */
+    @EventHandler
+    public void onClick(InventoryClickEvent e){
+        Player clicker = (Player) e.getWhoClicked();
+        if (!(e.getInventory().equals(inv))) return;
+        if (!(e.getCurrentItem() == null)) return;
+        if (actions.get(e.getSlot()) == null) return;
+        actions.get(e.getSlot()).accept(e.getCurrentItem());
     }
 }
